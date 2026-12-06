@@ -1,12 +1,14 @@
-"""Minimal built-in web IDE (chat + plan + tool log). Loopback-only by default.
+"""Built-in web IDE (chat + plan + tool log). Loopback-only by default.
 
 Run: python -m openmanus.webui --model abliteration:abliterated-model-large-flash
+Set OPENMANUS_PASSWORD to require HTTP Basic auth.
 """
 from __future__ import annotations
 
 import argparse
-import html
+import base64
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -30,7 +32,7 @@ PAGE = """<!doctype html>
  .answer{background:#0c2d6b}
  h3{margin:4px 0 12px}
 </style></head><body>
-<div id="side"><h3>OpenManus IDE</h3>
+<div id="side"><h3>⚡ VillainGPT</h3>
  <div>Agent status: <span id="status">idle</span></div>
  <div style="margin-top:12px"><b>Plan</b><pre id="plan">(no tasks)</pre></div>
 </div>
@@ -55,10 +57,31 @@ let lastGoal='';
 
 class Handler(BaseHTTPRequestHandler):
     agent: Agent | None = None
+    model_error: str = ""
     lock = threading.Lock()
 
     def log_message(self, *args):  # silence
         pass
+
+    def _authorized(self) -> bool:
+        password = os.environ.get("OPENMANUS_PASSWORD", "")
+        if not password:
+            return True
+        header = self.headers.get("Authorization", "")
+        if not header.startswith("Basic "):
+            return False
+        try:
+            decoded = base64.b64decode(header[6:]).decode("utf-8")
+        except Exception:
+            return False
+        supplied = decoded.split(":", 1)[1] if ":" in decoded else decoded
+        return supplied == password
+
+    def _deny(self) -> None:
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="VillainGPT"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _send(self, code: int, body: str, ctype: str = "text/html; charset=utf-8") -> None:
         data = body.encode()
@@ -69,16 +92,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if not self._authorized():
+            return self._deny()
         self._send(200, PAGE)
 
     def do_POST(self):
-        if self.path != "/run" or self.agent is None:
+        if not self._authorized():
+            return self._deny()
+        if self.path != "/run" or Handler.agent is None:
             self._send(404, "not found", "text/plain")
             return
         length = int(self.headers.get("Content-Length", 0))
         payload = json.loads(self.rfile.read(length) or b"{}")
         objective = str(payload.get("objective", ""))[:20000]
         events: list[dict[str, str]] = []
+        if Handler.model_error:
+            self._send(200, json.dumps({
+                "events": [{"kind": "error", "text": Handler.model_error}],
+                "plan": "(no tasks)",
+            }), "application/json")
+            return
 
         def on_event(kind: str, text: str) -> None:
             events.append({"kind": kind, "text": text})
@@ -108,9 +141,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--max-steps", type=int, default=40)
     args = parser.parse_args(argv)
 
-    model = build_model(args)
-    registry, tracker = default_registry(root=args.workspace, sandbox=args.sandbox)
-    Handler.agent = Agent(model, registry, tracker, max_steps=args.max_steps)
+    try:
+        model = build_model(args)
+        registry, tracker = default_registry(root=args.workspace, sandbox=args.sandbox)
+        Handler.agent = Agent(model, registry, tracker, max_steps=args.max_steps)
+    except RuntimeError as exc:
+        Handler.agent = None
+        Handler.model_error = f"model unavailable: {exc}"
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"OpenManus IDE on http://{args.host}:{args.port} (loopback only)")
