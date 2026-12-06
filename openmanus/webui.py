@@ -99,19 +99,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._deny()
-        if self.path != "/run" or Handler.agent is None:
+        if self.path != "/run":
             self._send(404, "not found", "text/plain")
             return
-        length = int(self.headers.get("Content-Length", 0))
-        payload = json.loads(self.rfile.read(length) or b"{}")
-        objective = str(payload.get("objective", ""))[:20000]
-        events: list[dict[str, str]] = []
         if Handler.model_error:
             self._send(200, json.dumps({
                 "events": [{"kind": "error", "text": Handler.model_error}],
                 "plan": "(no tasks)",
             }), "application/json")
             return
+        if Handler.agent is None:
+            self._send(500, "agent unavailable", "text/plain")
+            return
+        length = int(self.headers.get("Content-Length", 0))
+        payload = json.loads(self.rfile.read(length) or b"{}")
+        objective = str(payload.get("objective", ""))[:20000]
+        events: list[dict[str, str]] = []
 
         def on_event(kind: str, text: str) -> None:
             events.append({"kind": kind, "text": text})
