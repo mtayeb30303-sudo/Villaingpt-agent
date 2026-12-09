@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnus Agent</title>
+<style>
+  :root {
+    --bg: #16161a;
+    --bg2: #1d1d23;
+    --bg3: #26262e;
+    --border: #33333d;
+    --text: #e8e8ec;
+    --muted: #9a9aa6;
+    --accent: #d97757;
+    --accent2: #7c8cf8;
+    --ok: #4ade80;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+  }
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 250px;
+    min-width: 250px;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    gap: 10px;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .3px; padding: 4px 6px 8px; }
+  .brand span { color: var(--accent); }
+  #new-chat {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #new-chat:hover { filter: brightness(1.1); }
+  #sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .session {
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .session:hover { background: var(--bg3); color: var(--text); }
+  .session.active { background: var(--bg3); color: var(--text); }
+  .session .del { color: var(--muted); cursor: pointer; font-size: 12px; }
+  .session .del:hover { color: var(--err); }
+  .side-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); padding: 4px 6px 0; }
+  select, input[type=text] {
+    width: 100%;
+    background: var(--bg3);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    font-size: 13px;
+    outline: none;
+  }
+  /* ---------- Main ---------- */
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #chat { flex: 1; overflow-y: auto; padding: 24px 8%; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 780px; line-height: 1.55; font-size: 14.5px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--bg3); padding: 10px 14px; border-radius: 14px 14px 4px 14px; }
+  .msg.assistant { align-self: flex-start; }
+  .msg.assistant .who { color: var(--accent); font-weight: 700; font-size: 12px; margin-bottom: 4px; }
+  .status { align-self: center; color: var(--muted); font-size: 12px; }
+  #composer { padding: 14px 8% 20px; }
+  .input-row { display: flex; gap: 8px; max-width: 900px; margin: 0 auto; }
+  #prompt {
+    flex: 1;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 14px;
+    resize: none;
+    outline: none;
+    font-family: inherit;
+    min-height: 46px;
+    max-height: 160px;
+  }
+  #prompt:focus { border-color: var(--accent); }
+  #send {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    padding: 0 20px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #send:disabled { opacity: .5; cursor: default; }
+  /* ---------- Right panel ---------- */
+  #panel {
+    width: 330px;
+    min-width: 330px;
+    background: var(--bg2);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+  }
+  #tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 11px 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .pane { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+  .pane.active { display: block; }
+  /* plan */
+  .plan-step { display: flex; gap: 8px; padding: 7px 4px; font-size: 13px; align-items: flex-start; border-bottom: 1px solid var(--border); }
+  .plan-step .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: none; }
+  .pending .dot { background: var(--muted); }
+  .in_progress .dot { background: var(--accent2); }
+  .completed .dot { background: var(--ok); }
+  .completed .txt { color: var(--muted); text-decoration: line-through; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 4px; }
+  /* activity */
+  .tool {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: var(--bg3);
+    font-size: 12.5px;
+    overflow: hidden;
+  }
+  .tool-head { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  .tool-head .tname { font-weight: 700; color: var(--accent2); }
+  .tool-head .tdone { color: var(--muted); }
+  .tool.is_error .tname { color: var(--err); }
+  .tool-body { display: none; padding: 0 10px 10px; color: var(--muted); }
+  .tool.open .tool-body { display: block; }
+  .tool-body pre { white-space: pre-wrap; word-break: break-word; font-size: 11.5px; max-height: 220px; overflow-y: auto; margin: 6px 0 0; }
+  /* files */
+  .file-item { padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; }
+  .file-item:hover { background: var(--bg3); color: var(--text); }
+  .file-item.sel { background: var(--bg3); color: var(--accent); }
+  #preview { border-top: 1px solid var(--border); height: 45%; display: none; flex-direction: column; }
+  #preview.active { display: flex; }
+  #preview-head { padding: 8px 12px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  #preview-head button { background: none; border: none; color: var(--muted); cursor: pointer; }
+  #preview-content { flex: 1; overflow: auto; padding: 0 12px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; color: var(--text); }
+  .cp-row { display: flex; gap: 6px; padding: 8px 0; }
+  .cp-row button { flex: 1; background: var(--bg3); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px; font-size: 12px; cursor: pointer; }
+  .cp-row button:hover { border-color: var(--accent); }
+  @media (max-width: 1000px) { #panel { display: none; } }
+</style>
+</head>
+<body>
+  <div id="sidebar">
+    <div class="brand">Magnus <span>Agent</span></div>
+    <button id="new-chat">+ New task</button>
+    <div class="side-label">Mode</div>
+    <select id="mode"></select>
+    <div class="side-label">Model</div>
+    <select id="model"></select>
+    <div class="side-label">Sessions</div>
+    <div id="sessions"></div>
+  </div>
+
+  <div id="main">
+    <div id="chat">
+      <div class="status">New task — describe what Magnus should do.</div>
+    </div>
+    <div id="composer">
+      <div class="input-row">
+        <textarea id="prompt" placeholder="Ask Magnus to build, research, debug, or plan something…" rows="1"></textarea>
+        <button id="send">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="tabs">
+      <div class="tab active" data-tab="plan">Plan</div>
+      <div class="tab" data-tab="activity">Activity</div>
+      <div class="tab" data-tab="files">Files</div>
+    </div>
+    <div class="pane active" id="pane-plan"><div class="empty">No plan yet. The agent will check in here as it works (Manus-style).</div></div>
+    <div class="pane" id="pane-activity"><div class="empty">Tool calls will appear here in real time.</div></div>
+    <div class="pane" id="pane-files"><div class="empty">Files the agent creates appear here.</div></div>
+    <div id="preview">
+      <div id="preview-head"><span id="preview-name"></span><button id="preview-close">✕</button></div>
+      <div id="preview-content"></div>
+    </div>
+    <div id="pane-checkpoints" class="pane">
+      <div class="cp-row">
+        <button id="cp-save">Save checkpoint</button>
+        <button id="cp-list">List</button>
+      </div>
+      <div id="cp-items"></div>
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), promptEl = $("prompt"), sendBtn = $("send");
+let session = null, running = false;
+
+/* ---------- tabs (Plan / Activity / Files / Checkpoints) ---------- */
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+    tab.classList.add("active");
+    $("pane-" + tab.dataset.tab).classList.add("active");
+    $("preview").classList.toggle("active", tab.dataset.tab === "files" && $("preview-name").textContent);
+    if (tab.dataset.tab === "files") loadFiles();
+    if (tab.dataset.tab === "checkpoints") loadCheckpoints();
+  };
+});
+const checkpointsTab = document.createElement("div");
+checkpointsTab.className = "tab"; checkpointsTab.dataset.tab = "checkpoints";
+checkpointsTab.textContent = "Checkpoints";
+checkpointsTab.onclick = () => {
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+  checkpointsTab.classList.add("active");
+  $("pane-checkpoints").classList.add("active");
+  $("preview").classList.remove("active");
+  loadCheckpoints();
+};
+$("tabs").appendChild(checkpointsTab);
+
+/* ---------- bootstrap pickers ---------- */
+async function boot() {
+  const [m, modes] = await Promise.all([
+    fetch("/api/models").then(r => r.json()),
+    fetch("/api/modes").then(r => r.json()),
+  ]);
+  for (const item of m.models) {
+    const opt = document.createElement("option");
+    opt.value = item.id;
+    opt.textContent = item.id + (item.verified ? " ✓" : " ?");
+    $("model").appendChild(opt);
+  }
+  $("model").value = m.models.some(x => x.id === m.default) ? m.default : (m.models[0] || {}).id;
+  for (const item of modes.modes) {
+    const opt = document.createElement("option");
+    opt.value = item.id;
+    opt.textContent = item.label;
+    $("mode").appendChild(opt);
+  }
+  $("mode").value = modes.default;
+  await refreshSessions();
+}
+boot();
+
+async function refreshSessions() {
+  const data = await fetch("/api/sessions").then(r => r.json());
+  const box = $("sessions");
+  box.innerHTML = "";
+  for (const s of data.sessions) {
+    const el = document.createElement("div");
+    el.className = "session" + (s.id === session ? " active" : "");
+    const title = document.createElement("span");
+    title.textContent = s.title || s.id;
+    title.style.overflow = "hidden"; title.style.textOverflow = "ellipsis";
+    const del = document.createElement("span");
+    del.className = "del"; del.textContent = "✕";
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      await fetch("/api/sessions/" + s.id, { method: "DELETE" });
+      if (session === s.id) newChat();
+      refreshSessions();
+    };
+    el.append(title, del);
+    el.onclick = () => openSession(s.id);
+    box.appendChild(el);
+  }
+}
+
+function bubble(cls, text) {
+  const el = document.createElement("div");
+  el.className = "msg " + cls;
+  if (cls === "assistant") {
+    const who = document.createElement("div");
+    who.className = "who"; who.textContent = "Magnus";
+    const body = document.createElement("div");
+    body.className = "body"; body.textContent = text;
+    el.append(who, body);
+    return el;
+  }
+  el.textContent = text;
+  return el;
+}
+
+function scrollBottom() { chat.scrollTop = chat.scrollHeight; }
+
+async function openSession(sid) {
+  session = sid;
+  running = false; sendBtn.disabled = false;
+  chat.innerHTML = "";
+  const data = await fetch(`/api/sessions/${sid}/messages`).then(r => r.json());
+  const msgs = (data.messages || []).filter(m => m.role !== "system" && m.role !== "tool");
+  for (const m of msgs) {
+    if (m.role === "user") chat.appendChild(bubble("user", m.content));
+    else if (m.role === "assistant" && m.content) chat.appendChild(bubble("assistant", m.content));
+  }
+  refreshSessions(); scrollBottom();
+}
+
+function newChat() {
+  session = null;
+  chat.innerHTML = "";
+  chat.appendChild(Object.assign(document.createElement("div"), { className: "status", textContent: "New task — describe what Magnus should do." }));
+  $("pane-activity").innerHTML = '<div class="empty">Tool calls will appear here in real time.</div>';
+  $("pane-plan").innerHTML = '<div class="empty">No plan yet. The agent will check in here as it works (Manus-style).</div>';
+  $("pane-files").innerHTML = '<div class="empty">Files the agent creates appear here.</div>';
+  $("preview").classList.remove("active");
+  refreshSessions();
+}
+$("new-chat").onclick = newChat;
+
+/* ---------- activity + plan rendering ---------- */
+function addToolCard(name, args, id) {
+  const pane = $("pane-activity");
+  if (pane.querySelector(".empty")) pane.innerHTML = "";
+  const card = document.createElement("div");
+  card.className = "tool"; card.dataset.id = id || name;
+  const head = document.createElement("div");
+  head.className = "tool-head";
+  const tname = document.createElement("span");
+  tname.className = "tname"; tname.textContent = name;
+  const tdone = document.createElement("span");
+  tdone.className = "tdone"; tdone.textContent = "running…";
+  head.append(tname, tdone);
+  const body = document.createElement("div");
+  body.className = "tool-body";
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify(args, null, 2).slice(0, 4000);
+  body.appendChild(pre);
+  card.append(head, body);
+  head.onclick = () => card.classList.toggle("open");
+  pane.prepend(card);
+  return { card, tdone, pre };
+}
+
+function finishToolCard(id, result, isError) {
+  const card = document.querySelector(`.tool[data-id="${CSS.escape(id)}"]`);
+  if (!card) return;
+  card.querySelector(".tdone").textContent = isError ? "error" : "done";
+  if (isError) card.classList.add("is_error");
+  const pre = card.querySelector(".tool-body pre");
+  pre.textContent += "\n\n→ " + String(result).slice(0, 4000);
+}
+
+function renderPlan(steps) {
+  const pane = $("pane-plan");
+  pane.innerHTML = "";
+  if (!steps || !steps.length) {
+    pane.innerHTML = '<div class="empty">No plan yet.</div>';
+    return;
+  }
+  for (const s of steps) {
+    const row = document.createElement("div");
+    row.className = "plan-step " + (s.status || "pending");
+    const dot = document.createElement("div"); dot.className = "dot";
+    const txt = document.createElement("div"); txt.className = "txt"; txt.textContent = s.step || JSON.stringify(s);
+    row.append(dot, txt);
+    pane.appendChild(row);
+  }
+}
+
+/* ---------- files ---------- */
+async function loadFiles() {
+  if (!session) return;
+  const data = await fetch(`/api/sessions/${session}/files`).then(r => r.json());
+  const pane = $("pane-files");
+  pane.innerHTML = "";
+  if (!data.files.length) {
+    pane.innerHTML = '<div class="empty">Files the agent creates appear here.</div>';
+    return;
+  }
+  for (const f of data.files) {
+    const el = document.createElement("div");
+    el.className = "file-item";
+    const name = document.createElement("span"); name.textContent = f.path;
+    const size = document.createElement("span"); size.textContent = formatBytes(f.bytes);
+    el.append(name, size);
+    el.onclick = () => previewFile(f.path, el);
+    pane.appendChild(el);
+  }
+}
+function formatBytes(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(1) + " MB";
+}
+async function previewFile(path, el) {
+  document.querySelectorAll(".file-item").forEach(x => x.classList.remove("sel"));
+  if (el) el.classList.add("sel");
+  const data = await fetch(`/api/sessions/${session}/file?path=${encodeURIComponent(path)}`).then(r => r.json());
+  $("preview-name").textContent = path;
+  $("preview-content").textContent = data.content || "";
+  $("preview").classList.add("active");
+}
+$("preview-close").onclick = () => $("preview").classList.remove("active");
+
+/* ---------- checkpoints ---------- */
+async function loadCheckpoints() {
+  if (!session) return;
+  const data = await fetch(`/api/sessions/${session}/checkpoints`).then(r => r.json());
+  const box = $("cp-items");
+  box.innerHTML = "";
+  if (!data.checkpoints.length) { box.innerHTML = '<div class="empty">No checkpoints yet.</div>'; return; }
+  for (const name of data.checkpoints) {
+    const row = document.createElement("div");
+    row.className = "file-item";
+    row.textContent = name;
+    row.onclick = async () => {
+      if (!confirm("Rollback workspace to checkpoint " + name + "?")) return;
+      await fetch(`/api/sessions/${session}/rollback`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: name }),
+      });
+      row.style.color = "var(--ok)";
+      setTimeout(loadCheckpoints, 800);
+    };
+    box.appendChild(row);
+  }
+}
+$("cp-save").onclick = async () => {
+  if (!session) return;
+  await fetch(`/api/sessions/${session}/checkpoint`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  loadCheckpoints();
+};
+
+/* ---------- streaming chat ---------- */
+async function send() {
+  const text = promptEl.value.trim();
+  if (!text || running) return;
+  running = true; sendBtn.disabled = true;
+  promptEl.value = "";
+  if (!session) {
+    const created = await fetch("/api/sessions", { method: "POST" }).then(r => r.json());
+    session = created.id;
+    chat.innerHTML = "";
+  }
+  chat.appendChild(bubble("user", text));
+  const pending = bubble("assistant", "");
+  pending.querySelector(".body").textContent = "…";
+  chat.appendChild(pending);
+  scrollBottom();
+
+  const body = JSON.stringify({
+    session, prompt: text,
+    model: $("model").value,
+    mode: $("mode").value,
+    max_steps: 40,
+  });
+
+  try {
+    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const blocks = buffer.split("\n\n");
+      buffer = blocks.pop();
+      for (const block of blocks) handleEvent(block);
+    }
+  } catch (err) {
+    pending.querySelector(".body").textContent = "Connection error: " + err;
+  }
+  running = false; sendBtn.disabled = false;
+  await refreshSessions();
+}
+
+function handleEvent(block) {
+  let type = "message", data = {};
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event: ")) type = line.slice(7).trim();
+    else if (line.startsWith("data: ")) { try { data = JSON.parse(line.slice(6)); } catch {} }
+  }
+  const last = chat.lastElementChild;
+  switch (type) {
+    case "start":
+      if (data.session) session = data.session;
+      break;
+    case "assistant":
+      if (data.text) { last.querySelector(".body").textContent = data.text; scrollBottom(); }
+      break;
+    case "tool_call":
+      addToolCard(data.name, data.arguments, data.id);
+      break;
+    case "tool_result":
+      finishToolCard(data.id, data.result, data.is_error);
+      break;
+    case "plan":
+      renderPlan(data.steps);
+      break;
+    case "step":
+      break;
+    case "done":
+      if (data.answer) last.querySelector(".body").textContent = data.answer;
+      loadFiles();
+      scrollBottom();
+      break;
+  }
+}
+
+sendBtn.onclick = send;
+promptEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+promptEl.addEventListener("input", () => {
+  promptEl.style.height = "auto";
+  promptEl.style.height = Math.min(promptEl.scrollHeight, 160) + "px";
+});
+</script>
+</body>
+</html>
