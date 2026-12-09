@@ -14,6 +14,7 @@ dependencies = [
 local-gguf = ["llama-cpp-python>=0.3"]
 hf-hub = ["huggingface_hub>=0.26"]
 sandbox-docker = ["docker>=7.0"]
+heretic = ["heretic-llm>=1.0"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
