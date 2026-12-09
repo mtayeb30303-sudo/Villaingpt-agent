@@ -1,0 +1,10 @@
+.env
+.venv/
+models/
+workspace/
+workspace/.magnus/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/

@@ -1,0 +1,262 @@
+# Model catalog for the Magnus agent.
+#
+# Every repo below was inspected via the Hugging Face API on the build date.
+# "verified: true" means the repo exists and its files/sizes were checked.
+#
+# Modes:
+#   cloud        - OpenAI-compatible HTTP endpoint (HF router or abliteration.ai)
+#   local        - GGUF served locally by llama.cpp (OpenAI-compatible on :8080)
+#   local-apple  - MLX weights served locally on Apple Silicon
+#
+models:
+  # ------------------------------------------------------------------
+  # Abliteration.ai hosted API (OpenAI-compatible, tool calling, streaming)
+  # https://docs.abliteration.ai/models
+  # ------------------------------------------------------------------
+  - id: abliterated-large-flash
+    repo: abliteration.ai
+    model: abliterated-model-large-flash
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${ABLITERATION_BASE_URL}"
+    api_key_env: ABLITERATION_API_KEY
+    verified: true
+    notes: >
+      Abliterated Large Flash (DeepSeek V4.1-Flash-1017 base). Text + image
+      input, 1,048,576 context, 262,144 max output. Supports tool calling,
+      structured outputs, reasoning effort control, and web search/fetch.
+
+  - id: abliterated-model
+    repo: abliteration.ai
+    model: abliterated-model
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${ABLITERATION_BASE_URL}"
+    api_key_env: ABLITERATION_API_KEY
+    verified: true
+    notes: >
+      Abliterated Model. Text + image input, 262,144 context, 262,134 max
+      output. Supports tool calling and structured outputs.
+
+  - id: abliterated-large-v2
+    repo: abliteration.ai
+    model: abliterated-model-large-v2
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${ABLITERATION_BASE_URL}"
+    api_key_env: ABLITERATION_API_KEY
+    verified: true
+    notes: >
+      Abliterated Large v2 (GLM-5.3 base). Text only, 1,000,000 context,
+      999,990 max output. Reasoning cannot be disabled for this model.
+
+  - id: abliterated-large
+    repo: abliteration.ai
+    model: abliterated-model-large
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${ABLITERATION_BASE_URL}"
+    api_key_env: ABLITERATION_API_KEY
+    verified: true
+    notes: >
+      DEPRECATED. Text only, 1,000,000 context. Kept for existing
+      integrations; prefer abliterated-large-v2.
+
+  # ------------------------------------------------------------------
+  # Qwen 3.8 27B (VeriSafe.Live abliteration, Apache 2.0)
+  # ------------------------------------------------------------------
+  - id: qwen38-27b-uncensored
+    repo: junafinity/Qwen-3.8-27B-Uncensored
+    model: junafinity/Qwen-3.8-27B-Uncensored
+    mode: local
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 52
+    notes: >
+      Full BF16 multimodal parent (~52 GB, 18 safetensors shards, qwen3_5,
+      64 layers, 262,144 context). Loads with AutoModelForImageTextToText
+      (transformers>=5.15). NOT deployed on any HF Inference Provider, so it
+      cannot be used through the HF router; run it with a local
+      OpenAI-compatible server (vLLM / llama.cpp) after downloading.
+    download:
+      enabled: false
+      include:
+        - "*.safetensors"
+        - "*.json"
+        - "*.txt"
+        - "*.jinja"
+
+  - id: qwen38-27b-uncensored-mlx
+    repo: junafinity/Qwen-3.8-27B-Uncensored-8-Bit-MLX
+    model: junafinity/Qwen-3.8-27B-Uncensored-8-Bit-MLX
+    mode: local-apple
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 29.6
+    notes: >
+      Apple Silicon 8-bit MLX build (~29.5 GB, 6 shards, mlx-vlm, vision left
+      at bf16, mtp.* dropped). Serve with an OpenAI-compatible server such as
+      `mlx_lm.server` or LM Studio on 127.0.0.1:8080.
+    download:
+      enabled: true
+      include:
+        - "*.safetensors"
+        - "*.json"
+        - "*.jinja"
+
+  # ------------------------------------------------------------------
+  # GLM-5.3-Flash abliterated GGUF (BoldingBuilds, first-party measurements)
+  # ------------------------------------------------------------------
+  - id: glm53-flash-uncensored-iq1s
+    repo: BoldingBuilds/GLM-5.3-Flash-Uncensored-GGUF
+    model: glm53-flash-uncensored-iq1s
+    mode: local
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 77.6
+    notes: >
+      Two-shard IQ1_S GGUF, 71.5 GiB (~76.8 GB) + 1.13 GB mmproj vision
+      projector. 321B-param glm5-next MoE; 666 of 12,384 routed experts
+      edited. Requires mainline llama.cpp b11279+ (PR #27773). Card
+      recommends: llama-server -m <shard1> -c 16384 --jinja
+      --reasoning-budget 1024. Point at the FIRST shard; llama.cpp loads the
+      rest automatically.
+    download:
+      enabled: true
+      include:
+        - "*IQ1S-00001-of-00002.gguf"
+        - "*IQ1S-00002-of-00002.gguf"
+        - "mmproj-*.gguf"
+        - "*.json"
+
+  - id: glm53-moonmath-fp8
+    repo: MoonMath-ai/GLM-5.3-Uncensored-FP8
+    model: MoonMath-ai/GLM-5.3-Uncensored-FP8
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${HF_ROUTER_BASE_URL}"
+    api_key_env: HF_TOKEN
+    verified: true
+    size_gb: 510.3
+    notes: >
+      FP8 safetensors, 79 layers, glm_moe_dsa, ~510 GB on disk. Far beyond a
+      100 GB local budget; needs a multi-GPU host or a hosted endpoint.
+      IFEval 91 / MMLU-Pro 89 / AIME25 73.3 per the model card.
+
+  - id: glm53-huihui-gguf
+    repo: huihui-ai/Huihui-GLM-5.3-abliterated-GGUF
+    model: huihui-ai/Huihui-GLM-5.3-abliterated-GGUF
+    mode: local
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 216.3
+    notes: >
+      Full GLM-5.3 (not Flash) abliterated GGUF. UD-IQ1_S is ~216 GB across 6
+      shards; the patch-unsloth-Q2 delta pair adds another ~108 GB. Only
+      viable with serious storage/RAM. Downloads disabled by default; enable
+      with --only glm53-huihui-gguf.
+    download:
+      enabled: false
+      include:
+        - "UD-IQ1_S/*.gguf"
+
+  - id: glm53-flash-huihui-gguf
+    repo: huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
+    model: huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF
+    mode: local
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 93.1
+    notes: >
+      GLM-5.3-Flash abliterated GGUF (glm5-next, 1M context, imatrix).
+      UD-IQ1_S is ~93 GB across 3 shards; UD-IQ2_XXS ~154 GB; UD-Q4_K_XL
+      ~254 GB. Downloads disabled by default to keep the default plan under
+      budget; enable with --only glm53-flash-huihui-gguf.
+    download:
+      enabled: false
+      include:
+        - "UD-IQ1_S/*.gguf"
+
+  # ------------------------------------------------------------------
+  # GLM-4.7-Flash heretic-processed (bf16 transformers)
+  # ------------------------------------------------------------------
+  - id: glm47-flash-heretic
+    repo: Olafangensan/GLM-4.7-Flash-heretic
+    model: Olafangensan/GLM-4.7-Flash-heretic
+    mode: local
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 59.9
+    notes: >
+      BF16 safetensors, glm4_moe_lite, 29.9B params (~60 GB), MIT license,
+      produced with the heretic ablation pipeline (arXiv:2508.06471). Two
+      shards. Not on the HF router; serve locally after download.
+    download:
+      enabled: false
+      include:
+        - "*.safetensors"
+        - "*.json"
+        - "*.jinja"
+
+  # ------------------------------------------------------------------
+  # DeepSeek V4.1 Flash uncensored FP8 builds
+  # ------------------------------------------------------------------
+  - id: deepseek-v41-flash-moonmath
+    repo: MoonMath-ai/DeepSeek-V4.1-Flash-1017-uncensored
+    model: MoonMath-ai/DeepSeek-V4.1-Flash-1017-uncensored
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${HF_ROUTER_BASE_URL}"
+    api_key_env: HF_TOKEN
+    verified: true
+    size_gb: 510.3
+    notes: >
+      FP8 quant of deepseek-ai/DeepSeek-V4.1-Flash-1017, 48 shards, ~510 GB.
+      Includes reference inference/ and encoding/ tooling. Multi-GPU only.
+
+  - id: deepseek-v41-flash-fp8
+    repo: dealignai/DeepSeek-V4.1-Flash-UNCENSORED-FP8
+    model: dealignai/DeepSeek-V4.1-Flash-UNCENSORED-FP8
+    mode: cloud
+    backend: openai-compatible
+    base_url: "${HF_ROUTER_BASE_URL}"
+    api_key_env: HF_TOKEN
+    verified: true
+    size_gb: 510.3
+    notes: >
+      FP8 quant of deepseek-ai/DeepSeek-V4.1-Flash, multimodal, ~510 GB.
+      Multi-GPU only.
+
+  # ------------------------------------------------------------------
+  # Small local GGUF
+  # ------------------------------------------------------------------
+  - id: qwen3-space-agent-4b
+    repo: mradermacher/Qwen3-Space.Agent.Claude-Uncensored-4B-GGUF
+    model: qwen3-space-agent-4b
+    mode: local
+    backend: openai-compatible
+    base_url: "http://127.0.0.1:8080/v1"
+    api_key_env: LLAMA_API_KEY
+    verified: true
+    size_gb: 4.7
+    notes: >
+      mradermacher quants of WithinUsAI/Qwen3-Space.Agent.Claude.Uncensored-4B
+      (mergekit merge, qwen3 arch, 262,144 ctx). Q8_0 selected by default
+      (4.7 GB); other quants from Q2_K (1.8 GB) to f16 (8.8 GB).
+    download:
+      enabled: true
+      include:
+        - "*Q8_0.gguf"
+        - "*.json"
