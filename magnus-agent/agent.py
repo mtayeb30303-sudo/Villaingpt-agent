@@ -249,6 +249,68 @@ TOOLS = [
 ]
 
 TOOL_NAMES = {item["function"]["name"] for item in TOOLS}
+
+READ_ONLY_TOOLS = {
+    "read_file",
+    "list_files",
+    "search_files",
+    "git_status",
+    "git_diff",
+    "web_search",
+    "web_get",
+    "browser",
+    "update_plan",
+    "memory",
+    "ask_user",
+    "mcp_list",
+    "mcp_call",
+    "terminate",
+}
+
+MODES: dict[str, dict[str, Any]] = {
+    "architect": {
+        "label": "Architect / Plan",
+        "tools": READ_ONLY_TOOLS,
+        "prompt": (
+            "MODE: ARCHITECT. Plan before building. Break the request into "
+            "a concrete, ordered implementation plan with update_plan, inspect "
+            "the existing workspace and web resources for context, and present "
+            "the design, tradeoffs, and file-level changes. Do not modify "
+            "files; only read, search, and plan."
+        ),
+    },
+    "code": {
+        "label": "Code",
+        "tools": TOOL_NAMES,
+        "prompt": (
+            "MODE: CODE. Implement the request end to end. Write and edit "
+            "files, run commands in the sandbox, execute tests, and iterate "
+            "until the result actually works. Verify before reporting success."
+        ),
+    },
+    "debug": {
+        "label": "Debug",
+        "tools": TOOL_NAMES,
+        "prompt": (
+            "MODE: DEBUG. Find root causes, not symptoms. Reproduce the "
+            "failure, read the relevant code and logs, form a hypothesis, and "
+            "confirm it with a minimal test before fixing. Explain the cause "
+            "and the fix."
+        ),
+    },
+    "ask": {
+        "label": "Ask",
+        "tools": READ_ONLY_TOOLS - {"update_plan"},
+        "prompt": (
+            "MODE: ASK. Answer questions about the workspace, codebase, or "
+            "general topics. Read and search files as needed, cite specific "
+            "files and lines, and keep the answer focused. Do not modify files."
+        ),
+    },
+}
+
+DEFAULT_MODE = "code"
+
 DELEGATE_TOOLS = {
     "shell",
     "python_exec",
@@ -615,12 +677,16 @@ class Agent:
         workspace: Path,
         max_steps: int = 30,
         allowed_tools: set[str] | None = None,
+        mode: str = DEFAULT_MODE,
+        on_event=None,
     ):
         self.spec = spec
         self.workspace = workspace.resolve()
         self.workspace.mkdir(parents=True, exist_ok=True)
         self.max_steps = max_steps
-        self.allowed_tools = allowed_tools or TOOL_NAMES
+        self.mode = mode if mode in MODES else DEFAULT_MODE
+        self.allowed_tools = allowed_tools or set(MODES[self.mode]["tools"])
+        self.on_event = on_event
         self.llm = LLM(spec)
         self.sandbox = Sandbox(self.workspace)
         self.browser = Browser(self.workspace)
@@ -635,10 +701,23 @@ class Agent:
                     "verify results. Use the Docker sandbox for shell commands "
                     "and Python execution. Never claim an action succeeded "
                     "unless tool output confirms it. Ask the user only when "
-                    "necessary information is missing."
+                    "necessary information is missing. "
+                    + MODES[self.mode]["prompt"]
                 ),
             }
         ]
+
+    async def _emit(self, event: dict[str, Any]):
+        if self.on_event is None:
+            return
+
+        try:
+            outcome = self.on_event(event)
+
+            if asyncio.iscoroutine(outcome):
+                await outcome
+        except Exception:
+            pass
 
     def schemas(self) -> list[dict[str, Any]]:
         return [
@@ -655,10 +734,72 @@ class Agent:
             encoding="utf-8",
         )
 
+    def load(self):
+        path = self.workspace / ".magnus" / "conversation.json"
+
+        if not path.exists():
+            return
+
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return
+
+        if isinstance(stored, list) and stored:
+            self.messages = stored
+
+    def checkpoint(self, label: str = "") -> str:
+        import shutil
+
+        folder = self.workspace / ".magnus" / "checkpoints"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = f"{label or 'checkpoint'}".strip().replace(" ", "-")
+        target = folder / stamp
+
+        if target.exists():
+            shutil.rmtree(target)
+
+        target.mkdir(parents=True)
+        ignored = {".magnus", ".git", "node_modules", "__pycache__"}
+
+        for path in self.workspace.rglob("*"):
+            if not path.is_file():
+                continue
+
+            if any(part in ignored for part in path.parts):
+                continue
+
+            destination = target / path.relative_to(self.workspace)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+
+        return str(target)
+
+    def restore(self, label: str) -> str:
+        import shutil
+
+        source = self.workspace / ".magnus" / "checkpoints" / label
+
+        if not source.is_dir():
+            raise ValueError(f"Unknown checkpoint: {label}")
+
+        for path in source.rglob("*"):
+            if not path.is_file():
+                continue
+
+            destination = self.workspace / path.relative_to(source)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+
+        return f"Restored checkpoint {label}"
+
     async def run(self, prompt: str) -> str:
         self.messages.append({"role": "user", "content": prompt})
+        await self._emit({"type": "user", "text": prompt})
 
-        for _ in range(self.max_steps):
+        for step in range(self.max_steps):
+            await self._emit({"type": "step", "step": step + 1})
+
             reply = await self.llm.chat(self.messages, self.schemas())
             calls = reply["tool_calls"]
             content = reply["content"]
@@ -673,9 +814,14 @@ class Agent:
 
             self.messages.append(assistant)
 
+            if content:
+                await self._emit({"type": "assistant", "text": content})
+
             if not calls:
                 self.save()
-                return content or "The model returned no response."
+                answer = content or "The model returned no response."
+                await self._emit({"type": "done", "answer": answer})
+                return answer
 
             for call in calls:
                 name = call["function"]["name"]
@@ -690,11 +836,20 @@ class Agent:
                 except json.JSONDecodeError:
                     arguments = {}
 
+                await self._emit({
+                    "type": "tool_call",
+                    "name": name,
+                    "arguments": arguments,
+                    "id": call.get("id", name),
+                })
+
                 try:
                     result = await self.dispatch(name, arguments)
                 except Termination as exc:
                     self.save()
-                    return str(exc)
+                    answer = str(exc)
+                    await self._emit({"type": "done", "answer": answer})
+                    return answer
                 except Exception as exc:
                     result = f"ERROR: {type(exc).__name__}: {exc}"
 
@@ -704,9 +859,25 @@ class Agent:
                     "content": result,
                 })
 
+                await self._emit({
+                    "type": "tool_result",
+                    "name": name,
+                    "id": call.get("id", name),
+                    "result": result[:20000],
+                    "is_error": result.startswith("ERROR:"),
+                })
+
+                if name == "update_plan":
+                    await self._emit({
+                        "type": "plan",
+                        "steps": self.plan,
+                    })
+
             self.save()
 
-        return "Maximum agent steps reached."
+        answer = "Maximum agent steps reached."
+        await self._emit({"type": "done", "answer": answer})
+        return answer
 
     async def dispatch(self, name: str, args: dict[str, Any]) -> str:
         if name == "shell":
@@ -1157,37 +1328,15 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 8765,
 ):
-    """Run the REST API."""
+    """Run the web UI, REST API, and streaming chat server."""
     import uvicorn
-    from fastapi import FastAPI
 
-    api = FastAPI(title="Magnus Agent")
+    from server import create_app
 
-    @api.get("/health")
-    async def health():
-        return {"status": "ok"}
-
-    @api.post("/chat")
-    async def chat_endpoint(payload: dict):
-        prompt = payload.get("prompt")
-        requested = payload.get("model", model_id)
-        max_steps = int(payload.get("max_steps", 30))
-
-        if not prompt:
-            return {"error": "prompt is required"}
-
-        agent = Agent(
-            choose_model(requested),
-            Path(workspace),
-            max_steps=max_steps,
-        )
-
-        try:
-            answer = await agent.run(prompt)
-            return {"answer": answer}
-        finally:
-            await agent.close()
-
+    api = create_app(
+        default_model=model_id,
+        workspace=Path(workspace),
+    )
     uvicorn.run(api, host=host, port=port)
 
 

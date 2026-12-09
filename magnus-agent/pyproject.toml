@@ -28,4 +28,4 @@ dependencies = [
 magnus = "agent:app"
 
 [tool.hatch.build.targets.wheel]
-include = ["agent.py", "download_models.py"]
+include = ["agent.py", "server.py", "download_models.py", "web/*"]

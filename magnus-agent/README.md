@@ -96,6 +96,27 @@ Build the sandbox:
 
     magnus sandbox-build
 
+## Web UI
+
+    magnus serve --host 127.0.0.1 --port 8765
+
+Open http://127.0.0.1:8765 in a browser for the full agent workbench,
+modeled on Claude, Kilo Code, and Manus:
+
+- Chat with server-sent-event streaming of every agent step
+- Kilo-style modes: Architect (plan-only), Code, Debug, and Ask; the
+  mode swaps the system prompt and restricts the tool set (planning and
+  ask modes are read-only)
+- Manus-style right panel: Plan checklist, Activity timeline with
+  expandable tool calls and results, and a Files tab that previews any
+  workspace artifact
+- Claude-style session sidebar with model picker from the verified
+  catalog in config/models.yaml
+- Kilo-style checkpoints: snapshot the workspace at any time and roll
+  back from the Checkpoints tab
+
+The REST API remains available under /api:
+
 ## REST API
 
     magnus serve --host 127.0.0.1 --port 8765
