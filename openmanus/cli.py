@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 
 from rich.console import Console
@@ -10,7 +13,7 @@ from rich.panel import Panel
 
 from openmanus.agent.loop import Agent
 from openmanus.config import STORAGE, abliteration_key, hf_token
-from openmanus.models import get, table
+from openmanus.models import MODELS, get, table
 from openmanus.models.openai_compat import OpenAICompatModel
 from openmanus.tools.registry import default_registry
 
@@ -86,6 +89,63 @@ def cmd_check(args: argparse.Namespace) -> None:
     console.print(f"disk free: [bold]{free:.0f} GB[/] (required >= {STORAGE.min_free_gb:.0f} GB)")
     console.print(f"HF_TOKEN: {'set' if hf_token() else 'MISSING'}")
     console.print(f"ABLITERATION_API_KEY: {'set' if abliteration_key() else 'MISSING'}")
+    console.print(f"heretic (decensoring): {_heretic_available() or 'not installed'}")
+
+
+HERETIC_INSTALL = (
+    "pip install -e '.[heretic]'   # or: pip install heretic-llm\n"
+    "then re-run: openmanus heretic <model-or-repo>"
+)
+
+
+def _heretic_available() -> str:
+    """Path to the heretic executable if installed, else empty string."""
+    exe = shutil.which("heretic")
+    if exe:
+        return exe
+    try:  # module form, e.g. `python -m heretic`
+        if importlib.util.find_spec("heretic") is not None:
+            return sys.executable + " -m heretic"
+    except (ImportError, ValueError):
+        pass
+    return ""
+
+
+def cmd_heretic(args: argparse.Namespace) -> None:
+    """Run p-e-w/heretic to decensor (abliterate) a local model.
+
+    Heretic rewrites weights, so it needs the model on local disk plus a GPU or
+    a long CPU run; it is never executed inside the hosted web container.
+    """
+    available = _heretic_available()
+    if not available:
+        console.print("[yellow]heretic is not installed.[/]")
+        console.print(HERETIC_INSTALL)
+        sys.exit(1)
+    model = args.model_target
+    if not model:
+        console.print("[red]give a model path or hub repo, e.g. openmanus heretic ./models/model.gguf[/]")
+        sys.exit(1)
+    if model in {m.name for m in MODELS}:
+        spec = get(model)
+        model = spec.repo or model
+        console.print(f"[dim]registry {spec.name} -> {model}[/]")
+    free = STORAGE.free_gb()
+    if free < STORAGE.min_free_gb:
+        console.print(
+            f"[red]only {free:.0f} GB free; decensoring needs at least "
+            f"{STORAGE.min_free_gb:.0f} GB working space[/]"
+        )
+        sys.exit(1)
+    cmd = [available.split()[0], model, *args.heretic_args]
+    if available.endswith(" -m heretic"):
+        cmd = [sys.executable, "-m", "heretic", model, *args.heretic_args]
+    console.print(f"[dim]running: {' '.join(cmd)}[/]")
+    try:
+        proc = subprocess.run(cmd)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    sys.exit(proc.returncode)
 
 
 def cmd_run(args: argparse.Namespace) -> None:
@@ -142,6 +202,11 @@ def main(argv: list[str] | None = None) -> None:
 
     c = sub.add_parser("check", help="verify keys and storage")
     c.set_defaults(func=cmd_check)
+
+    h = sub.add_parser("heretic", help="decensor (abliterate) a local model with p-e-w/heretic")
+    h.add_argument("model_target", nargs="?", default="", help="GGUF/safetensors path or HF repo")
+    h.add_argument("heretic_args", nargs=argparse.REMAINDER, help="extra args passed to heretic")
+    h.set_defaults(func=cmd_heretic)
 
     r = sub.add_parser("run", help="run one objective end-to-end")
     r.add_argument("objective")
