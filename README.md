@@ -45,6 +45,18 @@ The single page IDE has four panes:
 - `hf-router` — HuggingFace serverless/Inference-Provider router (`HF_TOKEN`); only works when a provider actually serves that repo, which `verify` reports.
 - `hf-local` / `gguf-local` — checkpoints and quants you run yourself: `huggingface-cli download <repo>` then serve with vLLM or llama.cpp and point `LOCAL_BASE_URL` at it (`local:<repo>`). A 1 GB hosted container cannot hold these weights.
 
+### Decensoring models locally (heretic)
+
+`heretic` (p-e-w/heretic) rewrites model weights to remove refusal directions. It needs the model on local disk and a GPU or a long CPU run, so it is a **local/CLI** feature, never run inside the hosted container.
+
+```bash
+pip install -e '.[heretic]'          # installs heretic-llm
+openmanus check                      # reports whether heretic was found
+openmanus heretic ./models/GLM.gguf  # or a hub repo id; extra args pass through
+```
+
+The command refuses to start when free disk is below `OPENMANUS_MIN_DISK_GB`, because decensoring writes a full second copy of the weights.
+
 ### Storage policy
 
 Downloads are gated by `OPENMANUS_MIN_DISK_GB` (default **100**): the downloader refuses to start when free disk is below the floor, so weights never half-fill a small volume. `GET /api/health` reports current free space and whether the floor is met. Point `OPENMANUS_MODEL_CACHE` at a volume that has that much room; the hosted instance has no persistent disk, so keep multi-gigabyte downloads on your own machine or a mounted volume.
