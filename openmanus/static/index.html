@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>VillainGPT Agent IDE</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#0f1620; --panel-2:#0c1219; --line:#1c2836;
+    --txt:#e6edf3; --dim:#8b9bb0; --acc:#7c5cff; --acc-2:#3fb950;
+    --warn:#d29922; --err:#f85149; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif;display:flex;flex-direction:column}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#111a26,#0c131b)}
+  .brand{font-weight:700;letter-spacing:.06em;font-size:13px;display:flex;align-items:center;gap:8px}
+  .brand b{color:var(--acc)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--acc-2);box-shadow:0 0 10px var(--acc-2)}
+  #pills{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+  .pill{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--dim);background:#0c141d;white-space:nowrap}
+  .pill.ok{color:#7ee787;border-color:#1f6f3f;background:#0d2117}
+  .pill.warn{color:#e3b341;border-color:#5c4413;background:#1e1708}
+  .pill.bad{color:#ff7b72;border-color:#6b2019;background:#22100e}
+  select,textarea,input,button{font:inherit;color:var(--txt);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
+  select:focus,textarea:focus,input:focus{border-color:var(--acc)}
+  button{cursor:pointer;background:#182231;transition:.15s}
+  button:hover:not(:disabled){border-color:var(--acc);background:#1d2a3d}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button.primary:hover:not(:disabled){background:#6b4df0}
+  button.ghost{background:transparent}
+  main{flex:1;display:grid;grid-template-columns:290px minmax(0,1fr) 380px;min-height:0}
+  .col{display:flex;flex-direction:column;min-height:0;min-width:0}
+  .col.left{border-right:1px solid var(--line);background:var(--panel-2)}
+  .col.right{border-left:1px solid var(--line);background:var(--panel-2)}
+  .sec{padding:12px;border-bottom:1px solid var(--line)}
+  .sec h3{margin:0 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  #banner{display:none;margin:10px 14px 0;padding:10px 12px;border-radius:8px;border:1px solid #5c4413;background:#1e1708;color:#e3b341;font-size:12.5px}
+  #log{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+  .msg{border:1px solid var(--line);border-radius:10px;padding:9px 11px;white-space:pre-wrap;word-break:break-word;font-size:13px;max-width:100%}
+  .msg .k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);display:block;margin-bottom:4px}
+  .msg.user{background:#141d2b;border-color:#243349}
+  .msg.action{background:#101a15;border-color:#1e3a28;font-family:var(--mono);font-size:12px}
+  .msg.observation{background:#0c131b;color:#9fb0c4;font-family:var(--mono);font-size:12px;max-height:260px;overflow:auto}
+  .msg.answer{background:#141a35;border-color:#2d3a6b}
+  .msg.error{background:#22100e;border-color:#6b2019;color:#ff9c94}
+  .msg.thought{background:#12161f;color:#b9c6d6}
+  #composer{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px;align-items:flex-end;background:var(--panel)}
+  #goal{flex:1;resize:none;height:64px;font-family:var(--mono);font-size:13px}
+  #plan{font-family:var(--mono);font-size:12px;color:#b9c6d6;white-space:pre-wrap;margin:0;max-height:200px;overflow:auto}
+  #modelsList{display:flex;flex-direction:column;gap:6px;max-height:290px;overflow:auto}
+  .mrow{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12px;background:#0b1118;cursor:pointer}
+  .mrow:hover{border-color:var(--acc)}
+  .mrow .t{display:flex;justify-content:space-between;gap:6px;align-items:center}
+  .mrow .n{font-family:var(--mono);font-size:11.5px;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mrow .s{font-size:10.5px;color:var(--dim);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .badge{font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--dim);flex:none}
+  .badge.ok{color:#7ee787;border-color:#1f6f3f}
+  .tabs{display:flex;gap:4px;padding:8px 8px 0}
+  .tab{flex:1;padding:7px 6px;font-size:12px;text-align:center;border-radius:8px 8px 0 0;border:1px solid transparent;color:var(--dim);background:transparent}
+  .tab.active{background:var(--panel);border-color:var(--line);border-bottom-color:var(--panel);color:var(--txt)}
+  .pane{flex:1;display:none;flex-direction:column;min-height:0;padding:8px;gap:8px}
+  .pane.active{display:flex}
+  #files{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px}
+  .frow{display:flex;justify-content:space-between;gap:8px;padding:5px 7px;border-radius:6px;font-family:var(--mono);font-size:11.5px;color:#cbd5e1;cursor:pointer;border:1px solid transparent}
+  .frow:hover{background:#131c27;border-color:var(--line)}
+  .frow .sz{color:var(--dim);font-size:10.5px}
+  #editor{flex:1;min-height:150px;font-family:var(--mono);font-size:12px;resize:none}
+  #filePath{font-family:var(--mono);font-size:11px;color:var(--dim);padding:0 2px}
+  #termOut{flex:1;overflow:auto;margin:0;padding:8px;border:1px solid var(--line);border-radius:8px;background:#080c11;font-family:var(--mono);font-size:11.5px;color:#a5d6a7;white-space:pre-wrap;min-height:120px}
+  #tools{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
+  .tool{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#0b1118}
+  .tool b{font-family:var(--mono);font-size:11.5px;color:#c4b5fd}
+  .tool p{margin:3px 0 0;font-size:11.5px;color:var(--dim)}
+  .row{display:flex;gap:6px}
+  .row > *{flex:1}
+  #verifyOut{font-family:var(--mono);font-size:11px;color:var(--dim);white-space:pre-wrap;max-height:180px;overflow:auto;margin:8px 0 0}
+  .hint{font-size:11px;color:var(--dim);margin:6px 0 0}
+  @media (max-width:1100px){
+    main{grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto}
+    .col.left,.col.right{border:0;border-top:1px solid var(--line)}
+    #log{min-height:45vh}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span><span>VILLAINGPT&nbsp;<b>AGENT IDE</b></span></div>
+  <div id="pills"></div>
+  <select id="modelSel" title="model for agent runs"><option value="auto">auto (best available)</option></select>
+  <button class="ghost" id="resetBtn" title="clear conversation memory">Reset session</button>
+</header>
+<div id="banner"></div>
+<main>
+  <aside class="col left">
+    <div class="sec">
+      <h3>Model catalog</h3>
+      <div id="modelsList"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="verifyBtn">Verify on HuggingFace</button>
+      </div>
+      <pre id="verifyOut"></pre>
+    </div>
+    <div class="sec" style="flex:1;overflow:auto">
+      <h3>Plan</h3>
+      <pre id="plan">(no tasks yet)</pre>
+    </div>
+  </aside>
+
+  <section class="col">
+    <div id="log"></div>
+    <div id="composer">
+      <textarea id="goal" placeholder="Give the agent an objective, e.g. 'scaffold a FastAPI app in workspace/, run its tests, and report'  (Ctrl+Enter to run)"></textarea>
+      <button class="primary" id="runBtn">Run agent</button>
+    </div>
+  </section>
+
+  <aside class="col right">
+    <div class="tabs">
+      <div class="tab active" data-pane="pane-files">Files</div>
+      <div class="tab" data-pane="pane-term">Terminal</div>
+      <div class="tab" data-pane="pane-tools">Tools</div>
+    </div>
+    <div class="pane active" id="pane-files">
+      <div class="row"><button id="refreshFiles">Refresh</button></div>
+      <div id="files"></div>
+      <div id="filePath">no file open</div>
+      <textarea id="editor" placeholder="Open a file to view or edit it..."></textarea>
+      <div class="row"><button id="saveBtn" disabled>Save file</button></div>
+    </div>
+    <div class="pane" id="pane-term">
+      <div class="row"><input id="termCmd" placeholder="ls -la" /></div>
+      <pre id="termOut">sandbox shell ready — commands run inside the workspace</pre>
+      <div class="row"><button id="termBtn">Run command</button></div>
+    </div>
+    <div class="pane" id="pane-tools">
+      <div id="tools"></div>
+    </div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const S = { session: 'web-' + Math.random().toString(36).slice(2, 8), busy: false, file: '' };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+}
+async function api(path, opts) {
+  const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
+  const text = await res.text();
+  if (!res.ok) throw new Error(text.slice(0, 400) || ('HTTP ' + res.status));
+  return text ? JSON.parse(text) : {};
+}
+function pill(label, on, okText, badText) {
+  const cls = on ? 'ok' : 'bad';
+  return `<span class="pill ${cls}">${esc(label)}: ${esc(on ? (okText || 'ready') : (badText || 'missing'))}</span>`;
+}
+function banner(msg) {
+  const b = $('banner');
+  b.textContent = msg;
+  b.style.display = msg ? 'block' : 'none';
+}
+
+// ---------------------------------------------------------------- health + models
+async function loadHealth() {
+  try {
+    const h = await api('/api/health');
+    const p = h.providers;
+    $('pills').innerHTML = [
+      pill('HF token', p.huggingface, 'ready', 'not set'),
+      pill('Abliteration', p.abliteration, 'ready', 'not set'),
+      pill('OpenRouter', p.openrouter, 'ready', 'not set'),
+      pill('Local endpoint', p.local, 'ready', 'not set'),
+      `<span class="pill">sandbox: ${esc(h.sandbox)}</span>`,
+      `<span class="pill ${h.storage.meets_policy ? 'ok' : 'warn'}">disk ${h.storage.free_gb} GB / floor ${h.storage.min_free_gb} GB</span>`,
+      `<span class="pill">${h.tools.length} tools</span>`,
+      `<span class="pill">${h.models} models</span>`
+    ].join('');
+    if (!p.abliteration && !p.huggingface && !p.local) {
+      banner('No model credentials yet. Add ABLITERATION_API_KEY or HF_TOKEN in Settings → Environment variables, then reload to run the agent. Files, terminal and tools already work.');
+    } else {
+      banner('');
+    }
+  } catch (e) {
+    banner('health check failed: ' + e.message);
+  }
+}
+
+async function loadModels() {
+  try {
+    const data = await api('/api/models');
+    const sel = $('modelSel');
+    const current = sel.value;
+    sel.innerHTML = '<option value="auto">auto (best available)</option>';
+    $('modelsList').innerHTML = '';
+    for (const m of data.models) {
+      const opt = document.createElement('option');
+      opt.value = m.selection;
+      opt.textContent = m.name + (m.ready ? '' : ' — credentials needed');
+      sel.appendChild(opt);
+      const row = document.createElement('div');
+      row.className = 'mrow';
+      row.title = (m.notes || '') + (m.download_command ? '\n\nDownload locally:\n' + m.download_command : '');
+      row.innerHTML = `<div class="t"><span class="n">${esc(m.name)}</span>
+        <span class="badge ${m.ready ? 'ok' : ''}">${esc(m.ready ? 'ready' : m.kind)}</span></div>
+        <div class="s">${esc(m.repo)}${m.est_size_gb ? ' · ~' + m.est_size_gb + ' GB' : ''}</div>`;
+      row.onclick = () => { sel.value = m.selection; };
+      $('modelsList').appendChild(row);
+    }
+    if (current) sel.value = current;
+  } catch (e) {
+    $('modelsList').innerHTML = `<div class="mrow">catalog failed: ${esc(e.message)}</div>`;
+  }
+}
+
+async function verifyModels() {
+  const out = $('verifyOut');
+  out.textContent = 'checking HuggingFace Hub...';
+  try {
+    const data = await api('/api/models/verify', { method: 'POST', body: JSON.stringify({}) });
+    out.textContent = data.results.map(r => {
+      const state = r.exists ? 'FOUND' : (r.status || 'missing').toUpperCase();
+      const prov = (r.providers && r.providers.length) ? r.providers.join(',') : 'no serverless provider';
+      const gguf = (r.gguf_files && r.gguf_files.length) ? r.gguf_files.length + ' gguf' : '';
+      return `${state.padEnd(12)} ${r.name}\n             ${prov}${gguf ? ' · ' + gguf : ''}`;
+    }).join('\n');
+  } catch (e) {
+    out.textContent = 'verify failed: ' + e.message;
+  }
+}
+
+// ---------------------------------------------------------------- event log
+function addEvent(kind, text) {
+  const labels = { user: 'objective', action: 'tool call', observation: 'observation', answer: 'final answer', error: 'error', thought: 'model' };
+  const div = document.createElement('div');
+  div.className = 'msg ' + kind;
+  const label = labels[kind] || kind;
+  div.innerHTML = `<span class="k">${esc(label)}</span>${esc(text)}`;
+  $('log').appendChild(div);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+function setBusy(busy) {
+  S.busy = busy;
+  $('runBtn').disabled = busy;
+  $('runBtn').textContent = busy ? 'Running…' : 'Run agent';
+}
+
+async function runAgent() {
+  if (S.busy) return;
+  const objective = $('goal').value.trim();
+  if (!objective) return;
+  addEvent('user', objective);
+  $('goal').value = '';
+  setBusy(true);
+  try {
+    const res = await fetch('/api/run/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ objective, model: $('modelSel').value, session: S.session })
+    });
+    if (!res.ok || !res.body) {
+      addEvent('error', (await res.text()).slice(0, 500) || ('HTTP ' + res.status));
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const chunk = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        for (const line of chunk.split('\n')) {
+          if (!line.startsWith('data: ')) continue;
+          let ev;
+          try { ev = JSON.parse(line.slice(6)); } catch (_) { continue; }
+          if (ev.kind === 'done') {
+            let meta = {};
+            try { meta = JSON.parse(ev.text); } catch (_) {}
+            if (meta.plan) $('plan').textContent = meta.plan;
+            if (meta.truncated) addEvent('error', 'run stopped early (step budget or model error) — see log above');
+            continue;
+          }
+          addEvent(ev.kind, ev.text);
+        }
+      }
+    }
+  } catch (e) {
+    addEvent('error', 'stream failed: ' + e.message);
+  } finally {
+    setBusy(false);
+    loadFiles();
+  }
+}
+
+// ---------------------------------------------------------------- files
+async function loadFiles() {
+  try {
+    const data = await api('/api/files');
+    const box = $('files');
+    box.innerHTML = '';
+    if (!data.files.length) {
+      box.innerHTML = '<div class="frow">workspace is empty</div>';
+      return;
+    }
+    for (const f of data.files) {
+      const row = document.createElement('div');
+      row.className = 'frow';
+      row.innerHTML = `<span>${esc(f.path)}</span><span class="sz">${f.size} B</span>`;
+      row.onclick = () => openFile(f.path);
+      box.appendChild(row);
+    }
+  } catch (e) {
+    $('files').innerHTML = `<div class="frow">${esc(e.message)}</div>`;
+  }
+}
+async function openFile(path) {
+  try {
+    const data = await api('/api/file?path=' + encodeURIComponent(path));
+    S.file = path;
+    $('filePath').textContent = path + (data.truncated ? ' (truncated)' : '');
+    $('editor').value = data.content;
+    $('saveBtn').disabled = false;
+  } catch (e) {
+    $('filePath').textContent = 'open failed: ' + e.message;
+  }
+}
+async function saveFile() {
+  if (!S.file) return;
+  try {
+    await api('/api/file', { method: 'PUT', body: JSON.stringify({ path: S.file, content: $('editor').value }) });
+    $('filePath').textContent = S.file + ' · saved';
+    loadFiles();
+  } catch (e) {
+    $('filePath').textContent = 'save failed: ' + e.message;
+  }
+}
+
+// ---------------------------------------------------------------- terminal + tools
+async function runCommand() {
+  const command = $('termCmd').value.trim();
+  if (!command) return;
+  $('termOut').textContent = '$ ' + command + '\n…';
+  try {
+    const r = await api('/api/terminal', { method: 'POST', body: JSON.stringify({ command }) });
+    $('termOut').textContent = '$ ' + command + '\n' + (r.stdout || '') +
+      (r.stderr ? '\n[stderr]\n' + r.stderr : '') + '\n[exit ' + r.exit_code + (r.timed_out ? ' timed out' : '') + ']';
+    loadFiles();
+  } catch (e) {
+    $('termOut').textContent = '$ ' + command + '\n' + e.message;
+  }
+}
+async function loadTools() {
+  try {
+    const data = await api('/api/tools');
+    $('tools').innerHTML = data.tools.map(t =>
+      `<div class="tool"><b>${esc(t.name)}</b><p>${esc(t.description)}</p></div>`).join('');
+  } catch (e) {
+    $('tools').innerHTML = `<div class="tool">${esc(e.message)}</div>`;
+  }
+}
+
+// ---------------------------------------------------------------- wiring
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    $(tab.dataset.pane).classList.add('active');
+  };
+});
+$('runBtn').onclick = runAgent;
+$('goal').addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runAgent(); }
+});
+$('refreshFiles').onclick = loadFiles;
+$('saveBtn').onclick = saveFile;
+$('termBtn').onclick = runCommand;
+$('termCmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') runCommand(); });
+$('verifyBtn').onclick = verifyModels;
+$('resetBtn').onclick = async () => {
+  try { await api('/api/session/' + encodeURIComponent(S.session), { method: 'DELETE' }); } catch (_) {}
+  S.session = 'web-' + Math.random().toString(36).slice(2, 8);
+  $('log').innerHTML = '';
+  $('plan').textContent = '(no tasks yet)';
+  addEvent('thought', 'session reset — conversation memory cleared');
+};
+
+loadHealth();
+loadModels();
+loadFiles();
+loadTools();
+setInterval(loadHealth, 30000);
+</script>
+</body>
+</html>
