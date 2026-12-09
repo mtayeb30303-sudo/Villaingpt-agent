@@ -2,6 +2,53 @@
 
 A Manus-style general AI agent: agent loop, tool suite, sandboxed execution, CLI, and a built-in web IDE. Models are served either through hosted OpenAI-compatible APIs (Abliteration.ai, HuggingFace router) or locally (llama.cpp GGUF).
 
+## Run the agent IDE (web, Docker, hosted)
+
+```bash
+pip install -r requirements.txt
+export HF_TOKEN=hf_...                 # HuggingFace router inference + downloads
+export ABLITERATION_API_KEY=ak_...     # abliteration.ai hosted models
+export OPENMANUS_PASSWORD=...          # optional: HTTP basic auth for the IDE
+python -m openmanus.server             # serves 0.0.0.0:$PORT (default 8000)
+```
+
+Docker: `docker build -t villain-agent . && docker run -p 8000:8000 -e HF_TOKEN=... villain-agent`
+
+The single page IDE has four panes:
+
+| Pane | What it does |
+| --- | --- |
+| Chat log | live `action` / `observation` / `answer` events streamed over SSE while the agent loop runs |
+| Model catalog | every registry entry with `ready` state, plus **Verify on HuggingFace**, which queries the Hub and shows whether a repo exists, whether a serverless provider serves it, and how many GGUF files it has |
+| Files | browse, open and save files inside the sandbox workspace |
+| Terminal | run any shell command inside the workspace through the sandbox |
+| Tools | the exact tool schemas handed to the model |
+
+### HTTP API
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/health` | version, sandbox kind, tool list, provider/key readiness, disk policy |
+| `GET /api/models` | catalog with `selection` strings (`abliteration:`, `hf:`, `local:`) |
+| `POST /api/models/verify` | live HuggingFace Hub check for one model or all |
+| `GET /api/providers/verify` | live key check against abliteration.ai / HF router |
+| `GET /api/tools` | tool schemas |
+| `GET /api/files`, `GET|PUT /api/file` | workspace browser and editor |
+| `POST /api/terminal` | sandboxed shell command |
+| `POST /api/run` | run one objective, returns events + answer + plan |
+| `POST /api/run/stream` | same, as a `text/event-stream` |
+| `DELETE /api/session/{id}` | drop conversation memory for a session |
+
+### Model kinds and how each is reached
+
+- `abliteration-api` — hosted OpenAI-compatible endpoint (`ABLITERATION_API_KEY`), no download.
+- `hf-router` — HuggingFace serverless/Inference-Provider router (`HF_TOKEN`); only works when a provider actually serves that repo, which `verify` reports.
+- `hf-local` / `gguf-local` — checkpoints and quants you run yourself: `huggingface-cli download <repo>` then serve with vLLM or llama.cpp and point `LOCAL_BASE_URL` at it (`local:<repo>`). A 1 GB hosted container cannot hold these weights.
+
+### Storage policy
+
+Downloads are gated by `OPENMANUS_MIN_DISK_GB` (default **100**): the downloader refuses to start when free disk is below the floor, so weights never half-fill a small volume. `GET /api/health` reports current free space and whether the floor is met. Point `OPENMANUS_MODEL_CACHE` at a volume that has that much room; the hosted instance has no persistent disk, so keep multi-gigabyte downloads on your own machine or a mounted volume.
+
 ## Install
 
 ```bash
